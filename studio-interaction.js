@@ -157,8 +157,6 @@ window.createPortfolioStudio = function createStudio(canvas) {
     const [headX, headY] = head.axes;
     head.axes[0] = add(times(headX, Math.cos(tiltHead)), times(headY, Math.sin(tiltHead)));
     head.axes[1] = add(times(headY, Math.cos(tiltHead)), times(headX, -Math.sin(tiltHead)));
-    head.axes[0] = times(head.axes[0], .99);
-    head.axes[1] = times(head.axes[1], 1.035);
     const worldHead = combine(torso, pivoted(head, headPivot));
     drawPart("chair", root);
     drawPart("legs", root);

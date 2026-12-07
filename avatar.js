@@ -9,12 +9,13 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
   const trousers = "#333943";
 
   const outline = [
-    [1.697, .006, .093, .087],
-    [1.716, .096, .153, .115],
-    [1.753, .148, .191, .154],
-    [1.807, .190, .219, .194],
-    [1.882, .224, .237, .228],
-    [1.957, .242, .243, .250],
+    [1.695, .003, .005, .006],
+    [1.708, .088, .121, .109],
+    [1.730, .134, .164, .138],
+    [1.773, .169, .195, .173],
+    [1.819, .195, .213, .199],
+    [1.876, .222, .231, .224],
+    [1.953, .241, .243, .249],
     [2.034, .243, .245, .259],
     [2.110, .234, .250, .253],
     [2.179, .212, .233, .236],
@@ -48,15 +49,20 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
 
   function faceDepth(x, y, width, front) {
     const side = Math.min(1, Math.abs(x) / Math.max(width, .001));
-    const base = front * Math.sqrt(1 - side * side) ** .62;
-    const bridge = .037 * bump(x, y, .002, 1.997, .038, .083);
-    const tip = .063 * bump(x, y, .004, 1.941, .046, .034);
-    const alae = .024 * bump(Math.abs(x), y, .038, 1.930, .023, .019);
-    const cheeks = .014 * bump(Math.abs(x), y, .148, 1.923, .071, .065);
+    const radial = Math.sqrt(1 - side * side);
+    const base = front * radial * (1 + .21 * side * side);
+    const join = Math.min(1, radial / .40);
+    const facialWeight = join * join * (3 - 2 * join);
+    const bridge = .023 * bump(x, y, .001, 2.003, .033, .075);
+    const slope = .018 * bump(x, y, .002, 1.971, .044, .049);
+    const tip = .039 * bump(x, y, .003, 1.942, .051, .031);
+    const wings = .012 * bump(Math.abs(x), y, .038, 1.926, .021, .016);
+    const underneath = .006 * bump(Math.abs(x), y, .032, 1.919, .013, .008);
+    const cheeks = .012 * bump(Math.abs(x), y, .148, 1.924, .072, .069);
     const sockets = .012 * bump(Math.abs(x), y, .104, 2.026, .063, .034);
-    const mouth = .012 * bump(x, y, .005, 1.837, .075, .029);
-    const chin = .013 * bump(x, y, 0, 1.754, .091, .027);
-    return base + bridge + tip + alae + cheeks + mouth + chin - sockets;
+    const mouth = .008 * bump(x, y, .005, 1.837, .082, .031);
+    const chin = .007 * bump(x, y, .002, 1.749, .103, .034);
+    return base + facialWeight * (bridge + slope + tip + wings + cheeks + mouth + chin - sockets - underneath);
   }
 
   function frontAt(x, y) {
@@ -110,20 +116,22 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
   });
 
   part("head", () => {
-    surface(64, 56, (u, v) => {
-      const y = 1.697 + .583 * v;
+    surface(72, 64, (u, v) => {
+      const y = outline[0][0] + (outline.at(-1)[0] - outline[0][0]) * v;
       const [, width, front, back] = profile(y);
       const angle = u * Math.PI * 2;
       const x = width * Math.sin(angle);
       const cosine = Math.cos(angle);
-      const z = cosine > 0 ? faceDepth(x, y, width, front) * Math.min(1, cosine * 10) : back * cosine;
-      return [x, y, z];
+      const z = cosine > 0 ? faceDepth(x, y, width, front) : back * cosine;
+      const fromFront = Math.max(0, .54 - cosine) / 1.54;
+      const jawLift = .044 * fromFront ** 1.35 * Math.exp(-(((y - 1.755) / .084) ** 2));
+      return [x, y + jawLift, z];
     }, skin, {
       tint([x, y, z], tone) {
         const front = Math.max(0, z) / .32;
         const cheeks = front * bump(Math.abs(x), y, .154, 1.923, .063, .056);
         const eyeContour = front * bump(Math.abs(x), y, .102, 2.025, .070, .035);
-        const jaw = front * bump(x, y, 0, 1.763, .126, .031);
+        const jaw = front * bump(x, y, 0, 1.748, .149, .048);
         return [
           tone[0] + .038 * cheeks - .017 * eyeContour - .008 * jaw,
           tone[1] - .012 * cheeks - .026 * eyeContour - .006 * jaw,
@@ -137,7 +145,8 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
       oval(side * .269, 1.956, .031, .015, .034, .012, shade);
       const browCurve = u => .008 * Math.sin(Math.PI * u) - side * .002 * (2 * u - 1);
       ribbon(side * .107, 2.079, .062, .0073, browCurve, "#362c28", .007);
-      oval(side * .027, 1.924, frontAt(side * .027, 1.924) + .001, .0088, .0037, .004, "#875b4e", side * .12);
+      ribbon(side * .032, 1.920, .0113, .00165,
+        u => -.0019 * Math.sin(Math.PI * u) + side * .0014 * (2 * u - 1), "#956d5d", .0015);
     }
 
   });
