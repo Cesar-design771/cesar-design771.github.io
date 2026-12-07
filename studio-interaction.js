@@ -3,7 +3,26 @@ function mix(a, b, t) { return a + (b - a) * t; }
 function between(a, b, t) { return a.map((value, i) => mix(value, b[i], t)); }
 function smooth(t) {
   const u = clamp(t, 0, 1);
-  return u * u * (3 - 2 * u);
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
+function interval(time, start, end, enter, exit = enter) {
+  return smooth((time - start) / enter) * smooth((end - time) / exit);
+}
+
+const studioCycle = 22;
+const typingRhythm = [
+  [[.09, 1], [.37, 2], [.56, 1], [.91, 3], [1.32, 0], [1.51, 2], [1.89, 1], [2.26, 2]],
+  [[.21, 2], [.48, 1], [.73, 2], [1.07, 0], [1.20, 1], [1.67, 3], [2.02, 2], [2.18, 1]],
+];
+
+function keyPresses(clock, hand) {
+  const time = Math.max(0, clock - 10) % 2.46;
+  const fingers = [0, 0, 0, 0];
+  for (const [at, finger] of typingRhythm[hand]) {
+    fingers[finger] = Math.max(fingers[finger], interval(time, at - .055, at + .095, .052, .08));
+  }
+  return fingers;
 }
 
 function rotation(yaw = 0, pitch = 0, at = [0, 0, 0]) {
@@ -23,6 +42,10 @@ function combine(parent, child) {
     axes: child.axes.map(axis => applyAxes(parent.axes, axis)),
     at: add(parent.at, applyAxes(parent.axes, child.at)),
   };
+}
+
+function pivoted(transform, pivot) {
+  return { axes: transform.axes, at: subtract(pivot, applyAxes(transform.axes, pivot)) };
 }
 
 function limb(from, to) {
@@ -83,11 +106,13 @@ window.createPortfolioStudio = function createStudio(canvas) {
   const viewerSeat = [-.33, 0, -.015];
   const deskSeat = [-.23, 0, -.39];
   const deskYaw = 2.45;
-  const deskAxes = rotation(deskYaw).axes;
   const identity = rotation();
-  const centerKeyboard = [.27, 1.46, -.94];
   let yaw = defaultYaw;
   let pitch = defaultPitch;
+  let manualView = false;
+  let resumeCloseupAt = 0;
+  let cameraYaw = yaw;
+  let cameraPitch = pitch;
   let drag = null;
   let lookX = 0;
   let lookY = 0;
@@ -95,14 +120,9 @@ window.createPortfolioStudio = function createStudio(canvas) {
   let attention = 0;
   let elapsed = 0;
   let playing = false;
-  let motionAllowed = true;
-  let portrait = false;
-  let action = null;
   let inView = true;
   let frame = 0;
   let lastFrame;
-  let projected;
-  let pose = { work: 0, wave: 0 };
 
   function drawPart(name, transform = identity, gain = 1) {
     const [x, y, z] = transform.axes;
@@ -112,47 +132,65 @@ window.createPortfolioStudio = function createStudio(canvas) {
     gl.drawArrays(gl.TRIANGLES, ...parts[name]);
   }
 
-  function renderAvatar(clock, work, wave) {
-    const bodyYaw = mix(.29, deskYaw, work);
+  function renderAvatar(clock, work, typing, wave, presses) {
+    const bodyYaw = mix(.29, deskYaw, work) - .055 * wave;
     const root = rotation(bodyYaw, 0, between(viewerSeat, deskSeat, work));
-    const offset = yaw - bodyYaw;
-    const towardVisitor = clamp(Math.atan2(Math.sin(offset), Math.cos(offset)) + lookX * .16, -.92, .92);
-    const deskGlance = mix(-.08, towardVisitor, attention * .88);
-    const head = rotation(mix(.21 + lookX * .34, deskGlance, work),
-      mix(-lookY * .18, .16 * (1 - attention) + .025 * Math.sin(clock * 10), work));
-    head.axes[0] = times(head.axes[0], .96);
-    head.axes[1] = times(head.axes[1], 1.055);
-    head.at = subtract(headPivot, applyAxes(head.axes, headPivot));
-    const worldHead = combine(root, head);
+    const breath = Math.sin(elapsed * 1.75) * .012;
+    const torso = combine(root, pivoted(rotation(0, .118 * work + breath + .024 * wave), [0, .93, 0]));
+    const visitorOffset = cameraYaw - bodyYaw;
+    const towardVisitor = clamp(Math.atan2(Math.sin(visitorOffset), Math.cos(visitorOffset)) + lookX * .15, -.87, .87);
+    const anticipateDesk = interval(clock, 7.65, 17.9, 1.7, 1.3);
+    const gazeAtDesk = clamp(anticipateDesk - attention * .32, 0, 1);
+    const deskGlance = mix(-.11, towardVisitor, attention * .80);
+    const greetNod = interval(clock, 2.6, 3.7, .54, .52);
+    const turnAhead = .47 * Math.max(0, anticipateDesk - work);
+    const head = rotation(mix(.16 + lookX * .28 + .028 * Math.sin(elapsed * .82), deskGlance, work) + turnAhead,
+      mix(-lookY * .145 + greetNod * .10, .145, gazeAtDesk) - .05 * work);
+    head.axes[0] = times(head.axes[0], .99);
+    head.axes[1] = times(head.axes[1], 1.035);
+    const worldHead = combine(torso, pivoted(head, headPivot));
     drawPart("chair", root);
-    drawPart("torso", root);
+    drawPart("legs", root);
+    drawPart("torso", torso);
     drawPart("head", worldHead);
+    const blink = [.95, 4.73, 7.95, 11.46, 14.7, 18.22, 21.2]
+      .reduce((amount, at) => amount + interval(clock, at - .085, at + .13, .075, .12), 0);
+    const lids = rotation();
+    lids.axes[1] = [0, 1 - blink * .91, 0];
+    drawPart("eyes", combine(worldHead, pivoted(lids, [0, 2.025, 0])));
 
     for (const side of [-1, 1]) {
-      const shoulder = [side * .296, 1.445, .008];
-      const keyDip = .055 * (1 + Math.sin(clock * 19 + (side < 0 ? 2 : 0))) / 2;
-      const key = [side > 0 ? .11 : .42, 1.51 - keyDip, -.805];
-      const deskOffset = subtract(key, deskSeat);
-      const localKey = deskAxes.map(axis => dot(deskOffset, axis));
-      const resting = [side * .233, 1.023, .34];
+      const shoulder = [side * .292, 1.445 + (side > 0 ? .031 * wave : 0), .008];
+      const fingers = presses[side < 0 ? 0 : 1];
+      const pressure = Math.max(...fingers) * typing;
+      const reach = interval(clock, 8.82, 17.12, 1.60, 1.16);
+      const reachShift = typing * (.016 * Math.sin(clock * 3.5 + side) + .010 * Math.sin(clock * 6.1));
+      const key = [(side > 0 ? .095 : .41) + reachShift, 1.509 - pressure * .013, -.800 - pressure * .011];
+      const deskOffset = subtract(key, torso.at);
+      const localKey = torso.axes.map(axis => dot(deskOffset, axis));
+      const resting = [side * .230, 1.013 + breath * .5, .325];
+      const greetingSwing = Math.sin((clock - 3.24) * 7.5) * interval(clock, 3.18, 5.85, .45, .55);
+      const greeting = [.452 + greetingSwing * .026, 1.776 + greetingSwing * .018, .239];
       const gesture = side > 0 ? wave : 0;
-      const sway = .073 * Math.sin(clock * 13);
-      const greeting = [.47 + sway, 1.79 + .025 * Math.sin(clock * 13 + 1), .23];
-      const goal = between(between(resting, localKey, work), greeting, gesture);
+      const goal = between(between(resting, localKey, reach), greeting, gesture);
       const { elbow, wrist } = armJoints(shoulder, goal, side);
-      drawPart("sleeve", combine(root, limb(shoulder, elbow)));
-      drawPart("forearm", combine(root, limb(elbow, wrist)));
-      const hand = rotation(side * .10, mix(mix(1.13, 1.57, work), -.10, gesture), wrist);
-      if (gesture) {
-        const tilt = sway * 5 * gesture;
-        const [x, y] = hand.axes;
-        hand.axes[0] = add(times(x, Math.cos(tilt)), times(y, Math.sin(tilt)));
-        hand.axes[1] = add(times(y, Math.cos(tilt)), times(x, -Math.sin(tilt)));
+      drawPart("sleeve", combine(torso, limb(shoulder, elbow)));
+      drawPart("forearm", combine(torso, limb(elbow, wrist)));
+      const hand = rotation(mix(side * .10, -.15, gesture), mix(mix(1.14, 1.42, reach), -.13, gesture), wrist);
+      const tilt = (.19 + greetingSwing * .30) * gesture;
+      const [x, y] = hand.axes;
+      hand.axes[0] = add(times(x, Math.cos(tilt)), times(y, Math.sin(tilt)));
+      hand.axes[1] = add(times(y, Math.cos(tilt)), times(x, -Math.sin(tilt)));
+      const worldHand = combine(torso, hand);
+      const handName = side < 0 ? "leftHand" : "rightHand";
+      drawPart(handName, worldHand);
+      for (let finger = 0; finger < 4; finger++) {
+        const curl = .30 * (1 - gesture) + .48 * fingers[finger] * typing - .14 * gesture;
+        const spread = side * (finger - 1.5) * (.023 + .041 * gesture);
+        const knuckle = [side * (finger - 1.5) * .021, .112, .004];
+        drawPart(handName + finger, combine(worldHand, rotation(spread, curl, knuckle)));
       }
-      drawPart(side < 0 ? "leftHand" : "rightHand", combine(root, hand));
     }
-
-    return add(worldHead.at, applyAxes(worldHead.axes, [0, 2.02, .10]));
   }
 
   function draw() {
@@ -164,27 +202,19 @@ window.createPortfolioStudio = function createStudio(canvas) {
       canvas.width = width;
       canvas.height = height;
     }
-    const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+    const clock = elapsed % studioCycle;
+    const framing = manualView || elapsed < resumeCloseupAt ? 0 : interval(clock, 1.25, 8.15, 1.75, 1.8);
+    cameraYaw = manualView ? yaw : mix(defaultYaw, .37, framing);
+    cameraPitch = manualView ? pitch : mix(defaultPitch, .15, framing);
+    const forward = [Math.sin(cameraYaw) * Math.cos(cameraPitch), Math.sin(cameraPitch), Math.cos(cameraYaw) * Math.cos(cameraPitch)];
     const right = unit(cross([0, 1, 0], forward));
     const up = cross(forward, right);
-    const zoom = Math.min(width, height) * (portrait ? 1.27 : .26);
-    const center = portrait ? [-.18, 1.92, .09] : [0, 1.58, 0];
-    const clock = action ? action.time : elapsed;
-    const cycle = elapsed % 13;
-    const idle = {
-      work: portrait ? 0 : smooth((cycle - 4.4) / .85) * smooth((10.9 - cycle) / .85),
-      wave: smooth((cycle - .70) / .45) * smooth((2.8 - cycle) / .55),
-    };
-    if (action) {
-      const enter = action.still ? 1 : smooth(action.time / .55);
-      const exit = action.still ? 1 : smooth((action.duration - action.time) / .55);
-      pose = {
-        work: mix(idle.work, mix(action.from.work, Number(action.kind === "type"), enter), exit),
-        wave: mix(idle.wave, mix(action.from.wave, Number(action.kind === "wave"), enter), exit),
-      };
-    } else {
-      pose = idle;
-    }
+    const zoom = Math.min(width, height) * mix(.26, 1.22, framing);
+    const center = between([0, 1.58, 0], [-.13, 1.94, .08], framing);
+    const work = interval(clock, 7.99, 18.75, 2.13, 2.03);
+    const typing = interval(clock, 9.98, 16.58, .48, .48);
+    const wave = interval(clock, 2.42, 6.65, .96, 1.06);
+    const presses = [keyPresses(clock, 0), keyPresses(clock, 1)];
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform3fv(uniforms.right, right);
@@ -194,22 +224,12 @@ window.createPortfolioStudio = function createStudio(canvas) {
     gl.uniform2f(uniforms.viewportScale, zoom / width, zoom / height);
     drawPart("room");
     drawPart("lamp", identity, .91 + .09 * Math.cos(elapsed * 1.25));
-    if (pose.work > .75) drawPart("typingFeedback", identity, .60 + .40 * Math.sin(clock * 16) ** 2);
-    const head = renderAvatar(clock, pose.work, pose.wave);
-
-    function project(point, radius) {
-      const relative = subtract(point, center);
-      return {
-        x: (width + dot(relative, right) * zoom) / (2 * ratio),
-        y: (height - dot(relative, up) * zoom) / (2 * ratio),
-        radius: Math.max(19, zoom * radius / (2 * ratio)),
-      };
-    }
-    projected = { wave: project(head, .405), type: project(centerKeyboard, .29) };
+    if (typing > .12) drawPart("typingFeedback", identity, .65 + Math.max(...presses.flat()) * .35);
+    renderAvatar(clock, work, typing, wave, presses);
   }
 
   function scheduleFrame() {
-    if ((playing || (action && !action.still)) && inView && !document.hidden) {
+    if (playing && inView && !document.hidden) {
       if (!frame) frame = requestAnimationFrame(animate);
     } else {
       cancelAnimationFrame(frame);
@@ -225,68 +245,29 @@ window.createPortfolioStudio = function createStudio(canvas) {
     if (delta >= 1000 / 32) {
       const seconds = Math.min(delta, 100) / 1000;
       attention = mix(attention, Number(hasVisitor), Math.min(1, seconds * 7));
-      if (playing && !action) elapsed += seconds;
-      if (action) {
-        action.time += seconds;
-        if (action.time >= action.duration) finish();
-      }
+      elapsed += seconds;
       lastFrame = now;
       draw();
     }
     scheduleFrame();
   }
 
-  function finish() {
-    action = null;
-    canvas.dispatchEvent(new CustomEvent("studioaction", { detail: "" }));
-  }
-
   function setPlaying(active) {
     playing = active;
-    if (!active && action && !action.still) {
-      finish();
-      draw();
-    }
     scheduleFrame();
   }
 
-  function act(kind) {
-    action = {
-      kind,
-      time: motionAllowed ? 0 : 1.5,
-      still: !motionAllowed,
-      duration: kind === "wave" ? 2.8 : 5,
-      from: pose,
-    };
-    canvas.dispatchEvent(new CustomEvent("studioaction", { detail: kind }));
+  function resetView() {
+    manualView = false;
+    resumeCloseupAt = elapsed + studioCycle - elapsed % studioCycle;
     draw();
-    scheduleFrame();
-  }
-
-  function setPortrait(active) {
-    portrait = active;
-    yaw = active ? .40 : defaultYaw;
-    pitch = active ? .14 : defaultPitch;
-    if (active && action?.kind === "type") finish();
-    draw();
-    scheduleFrame();
   }
 
   function rotate(dx, dy) {
-    yaw += dx;
-    pitch = clamp(pitch + dy, .06, .95);
+    yaw = cameraYaw + dx;
+    pitch = clamp(cameraPitch + dy, .06, .95);
+    manualView = true;
     draw();
-  }
-
-  function targetAt(event) {
-    if (!projected) return "";
-    const bounds = canvas.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    return Object.keys(projected).find(kind => {
-      const point = projected[kind];
-      return Math.hypot(x - point.x, y - point.y) < point.radius;
-    }) || "";
   }
 
   const resize = new ResizeObserver(draw);
@@ -314,8 +295,7 @@ window.createPortfolioStudio = function createStudio(canvas) {
       drag.y = event.clientY;
       return;
     }
-    canvas.classList.toggle("studio-hot", Boolean(targetAt(event)));
-    if (!playing || !motionAllowed || event.pointerType !== "mouse") return;
+    if (!playing || event.pointerType !== "mouse") return;
     hasVisitor = true;
     const bounds = canvas.getBoundingClientRect();
     lookX = clamp((event.clientX - bounds.left) / bounds.width * 2 - 1, -1, 1);
@@ -325,12 +305,6 @@ window.createPortfolioStudio = function createStudio(canvas) {
     hasVisitor = false;
     lookX = 0;
     lookY = 0;
-    canvas.classList.remove("studio-hot");
-  });
-  canvas.addEventListener("pointerup", event => {
-    if (drag?.id !== event.pointerId || drag.distance > 6) return;
-    const target = targetAt(event);
-    if (target) act(target);
   });
   canvas.addEventListener("lostpointercapture", () => { drag = null; });
   canvas.addEventListener("keydown", event => {
@@ -339,14 +313,5 @@ window.createPortfolioStudio = function createStudio(canvas) {
     event.preventDefault();
     rotate(...movement[event.key]);
   });
-  return {
-    draw, setPlaying, setPortrait, act,
-    setReducedMotion(reduce) {
-      motionAllowed = !reduce;
-      hasVisitor = false;
-      attention = 0;
-      lookX = 0;
-      lookY = 0;
-    },
-  };
+  return { draw, setPlaying, resetView };
 };

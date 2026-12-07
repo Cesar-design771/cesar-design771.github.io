@@ -204,15 +204,12 @@ projectDialog.addEventListener("click", event => {
 const canvas = document.querySelector("#studio-canvas");
 const actions = document.querySelector("#studio-actions");
 const animationButton = document.querySelector("#studio-animation");
-const portraitButton = document.querySelector("#studio-portrait");
-const studioStatus = document.querySelector("#studio-status");
 
 try {
   const studio = window.createPortfolioStudio(canvas);
   const animationLabel = animationButton.querySelector("span");
   const animationIcon = animationButton.querySelector("use");
   let playing = !reducedMotion.matches;
-  let portrait = false;
 
   function setAnimation(active) {
     playing = active;
@@ -224,30 +221,13 @@ try {
     studio.setPlaying(playing);
   }
 
-  function setPortrait(active) {
-    portrait = active;
-    portraitButton.textContent = portrait ? "Ver estudio" : "Primer plano";
-    studio.setPortrait(portrait);
-  }
-
   canvas.hidden = false;
   actions.hidden = false;
-  studio.setReducedMotion(reducedMotion.matches);
   studio.draw();
   setAnimation(playing);
-  canvas.addEventListener("studioaction", ({ detail }) => {
-    if (detail === "type" && portrait) setPortrait(false);
-    studioStatus.textContent = { wave: "César te saluda.", type: "César está tecleando." }[detail] || "";
-  });
-  document.querySelector("#studio-greet").addEventListener("click", () => studio.act("wave"));
-  document.querySelector("#studio-type").addEventListener("click", () => studio.act("type"));
-  portraitButton.addEventListener("click", () => setPortrait(!portrait));
-  document.querySelector("#studio-reset").addEventListener("click", () => setPortrait(false));
+  document.querySelector("#studio-reset").addEventListener("click", studio.resetView);
   animationButton.addEventListener("click", () => setAnimation(!playing));
-  reducedMotion.addEventListener("change", event => {
-    studio.setReducedMotion(event.matches);
-    setAnimation(!event.matches);
-  });
+  reducedMotion.addEventListener("change", event => setAnimation(!event.matches));
 } catch {
   canvas.hidden = true;
   actions.hidden = true;

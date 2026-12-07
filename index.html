@@ -7,12 +7,12 @@
   <meta name="description" content="Portafolio de César Aviles. Mi trayectoria, lo que estoy aprendiendo y StyleUp, mi proyecto de gestión para barberías y peluquerías.">
   <title>César Aviles | Portafolio personal</title>
   <link rel="icon" href="assets/estrella.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=3">
   <script defer src="perfil.js"></script>
-  <script defer src="avatar.js"></script>
-  <script defer src="studio.js"></script>
-  <script defer src="studio-interaction.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="avatar.js?v=3"></script>
+  <script defer src="studio.js?v=3"></script>
+  <script defer src="studio-interaction.js?v=3"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -78,20 +78,10 @@
           <noscript><p class="studio-message">Activa JavaScript para ver el modelo 3D.</p></noscript>
         </div>
         <figcaption class="studio-bottom" id="studio-actions" hidden>
-          <div class="studio-actions">
-            <div class="studio-action-group" role="group" aria-label="Acciones del avatar">
-              <button type="button" class="button button-studio" id="studio-greet" aria-controls="studio-canvas">Saludar</button>
-              <button type="button" class="button button-studio" id="studio-type" aria-controls="studio-canvas">Teclear</button>
-              <button type="button" class="button button-studio" id="studio-portrait" aria-controls="studio-canvas">Primer plano</button>
-            </div>
-            <div class="studio-action-group" role="group" aria-label="Controles de la escena">
-              <button type="button" class="icon-button reset-view" id="studio-reset" title="Restablecer vista" aria-label="Restablecer vista"><svg><use href="#i-rotate"/></svg></button>
-              <button type="button" class="button button-studio studio-play" id="studio-animation" aria-label="Pausar animación" title="Pausar animación" aria-controls="studio-canvas"><svg><use href="#i-pause"/></svg><span>Pausar</span></button>
-            </div>
-          </div>
-          <div class="studio-note">
-            <p class="studio-help" id="studio-help">Arrastra o usa las flechas para girar.</p>
-            <p class="studio-status" id="studio-status" role="status"></p>
+          <p class="studio-help" id="studio-help">Arrastra o usa las flechas para girar.</p>
+          <div class="studio-actions" role="group" aria-label="Controles de la escena">
+            <button type="button" class="icon-button reset-view" id="studio-reset" title="Restablecer vista" aria-label="Restablecer vista"><svg><use href="#i-rotate"/></svg></button>
+            <button type="button" class="button button-studio studio-play" id="studio-animation" aria-label="Pausar animación" title="Pausar animación" aria-controls="studio-canvas"><svg><use href="#i-pause"/></svg><span>Pausar</span></button>
           </div>
         </figcaption>
       </figure>

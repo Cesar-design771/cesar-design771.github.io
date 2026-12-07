@@ -1,22 +1,22 @@
 // Sculpts the avatar in a seated coordinate system, facing +Z.
 window.buildPortfolioAvatar = function buildAvatar(mesh) {
   const { part, oval, surface } = mesh;
-  const skin = "#ce9e84";
-  const shade = "#ad7864";
-  const hair = "#252522";
+  const skin = "#c69a82";
+  const shade = "#af8069";
+  const hair = "#212121";
   const fabric = "#e5d9c2";
   const rib = "#cfc1a6";
   const trousers = "#333943";
 
   const outline = [
-    [1.71, .006, .090, .095],
-    [1.745, .126, .177, .133],
-    [1.79, .182, .208, .181],
-    [1.85, .225, .230, .218],
-    [1.94, .258, .237, .246],
-    [2.03, .268, .239, .260],
-    [2.12, .262, .254, .253],
-    [2.19, .228, .226, .226],
+    [1.697, .006, .105, .093],
+    [1.731, .112, .176, .131],
+    [1.777, .178, .207, .173],
+    [1.844, .215, .225, .213],
+    [1.928, .244, .239, .244],
+    [2.017, .253, .240, .246],
+    [2.114, .250, .249, .243],
+    [2.19, .223, .223, .222],
     [2.25, .156, .164, .164],
     [2.28, .002, .002, .002],
   ];
@@ -48,12 +48,14 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
   function faceDepth(x, y, width, front) {
     const side = Math.min(1, Math.abs(x) / Math.max(width, .001));
     const base = front * Math.sqrt(1 - side * side) ** .62;
-    const bridge = .036 * bump(x, y, 0, 1.998, .040, .080);
-    const tip = .071 * bump(x, y, .004, 1.940, .045, .031);
-    const nostrils = .018 * bump(Math.abs(x), y, .035, 1.925, .025, .017);
-    const cheeks = .014 * bump(Math.abs(x), y, .145, 1.934, .060, .055);
-    const sockets = .020 * bump(Math.abs(x), y, .109, 2.031, .057, .028);
-    return base + bridge + tip + nostrils + cheeks - sockets;
+    const bridge = .037 * bump(x, y, .002, 1.997, .038, .083);
+    const tip = .063 * bump(x, y, .004, 1.941, .046, .034);
+    const alae = .024 * bump(Math.abs(x), y, .038, 1.930, .023, .019);
+    const cheeks = .018 * bump(Math.abs(x), y, .147, 1.927, .064, .059);
+    const sockets = .015 * bump(Math.abs(x), y, .104, 2.026, .060, .032);
+    const mouth = .012 * bump(x, y, .005, 1.837, .075, .029);
+    const chin = .014 * bump(x, y, 0, 1.763, .081, .025);
+    return base + bridge + tip + alae + cheeks + mouth + chin - sockets;
   }
 
   function frontAt(x, y) {
@@ -93,6 +95,9 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
         (.105 + .014 * Math.cos(tube)) * Math.cos(around),
       ];
     }, rib);
+  });
+
+  part("legs", () => {
     oval(0, .886, .083, .291, .117, .218, trousers);
     for (const side of [-1, 1]) {
       const x = side * .145;
@@ -104,74 +109,109 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
   });
 
   part("head", () => {
-    surface(56, 48, (u, v) => {
-      const y = 1.71 + .57 * v;
+    surface(64, 56, (u, v) => {
+      const y = 1.697 + .583 * v;
       const [, width, front, back] = profile(y);
       const angle = u * Math.PI * 2;
       const x = width * Math.sin(angle);
       const cosine = Math.cos(angle);
       const z = cosine > 0 ? faceDepth(x, y, width, front) * Math.min(1, cosine * 10) : back * cosine;
       return [x, y, z];
-    }, skin);
+    }, skin, {
+      tint([x, y, z], tone) {
+        const front = Math.max(0, z) / .32;
+        const cheeks = front * bump(Math.abs(x), y, .154, 1.923, .063, .056);
+        const eyeContour = front * bump(Math.abs(x), y, .102, 2.025, .070, .035);
+        const jaw = front * bump(x, y, 0, 1.763, .126, .031);
+        return [
+          tone[0] + .038 * cheeks - .017 * eyeContour - .008 * jaw,
+          tone[1] - .012 * cheeks - .026 * eyeContour - .006 * jaw,
+          tone[2] - .009 * eyeContour - .011 * jaw,
+        ];
+      },
+    });
 
     for (const side of [-1, 1]) {
-      oval(side * .260, 1.964, -.001, .040, .072, .042, skin, side * -.13);
-      oval(side * .280, 1.965, .026, .016, .042, .014, shade);
-      const cx = side * .108;
-      const cy = 2.029;
-      const lidCurve = u => side * .005 * (2 * u - 1);
-      surface(28, 8, (u, v) => {
-        const angle = 2 * Math.PI * u;
-        const xx = Math.cos(angle) * .060 * v;
-        const yy = Math.sin(angle) * (Math.sin(angle) < 0 ? .014 : .020) * v;
-        const x = cx + xx;
-        const y = cy + yy + side * xx * .105;
-        return [x, y, frontAt(x, y) + .004 + .013 * (1 - v * v)];
-      }, "#d7c7b7", {flip:true});
-      const irisX = cx + .003;
-      const eyeZ = frontAt(irisX, cy) + .015;
-      oval(irisX, cy + .001, eyeZ + .002, .020, .0175, .0085, "#49362e");
-      oval(irisX, cy + .001, eyeZ + .010, .0093, .0115, .004, "#221e1a");
-      oval(irisX - .004, cy + .006, eyeZ + .014, .0037, .0037, .0016, "#eee0cf", 0, .4);
-      ribbon(cx, cy + .001, .061, .0035, u => .019 * Math.sin(Math.PI * u) + lidCurve(u), "#5b4139", .005);
-      ribbon(cx, cy - .003, .059, .0029, u => -.012 * Math.sin(Math.PI * u) + lidCurve(u), "#aa7766", .005);
-      ribbon(cx, 2.077, .071, .008, u => .010 * Math.sin(Math.PI * u) + lidCurve(u), "#322a22", .009);
-      oval(side * .027, 1.922, frontAt(side * .027, 1.922) + .001, .010, .0044, .005, "#835545", side * .17);
+      oval(side * .247, 1.963, .005, .039, .071, .039, skin, side * -.13);
+      oval(side * .269, 1.956, .031, .015, .034, .012, shade);
+      const browCurve = u => .008 * Math.sin(Math.PI * u) + side * .0035 * (2 * u - 1);
+      ribbon(side * .105, 2.074, .063, .0076, browCurve, "#352c28", .008);
+      oval(side * .027, 1.924, frontAt(side * .027, 1.924) + .001, .0088, .0037, .004, "#875b4e", side * .12);
     }
 
-    ribbon(.003, 1.840, .062, .0060, u => .007 * Math.sin(Math.PI * u) - .003 * Math.sin(2 * Math.PI * u), "#9d6b60", .006);
-    ribbon(.003, 1.837, .061, .0024, u => .008 * Math.sin(Math.PI * u), "#774e45", .010);
-    ribbon(.003, 1.827, .052, .0055, u => -.003 * Math.sin(Math.PI * u), "#b58373", .005);
+    ribbon(.003, 1.840, .062, .0055, u => .002 + .004 * Math.cos(3 * Math.PI * (u - .5)), "#9d6e62", .005);
+    ribbon(.003, 1.837, .064, .0018, u => .0045 * Math.sin(Math.PI * u) - .0015 * Math.sin(2 * Math.PI * u), "#755249", .008);
+    ribbon(.003, 1.829, .053, .0055, u => -.0035 * Math.sin(Math.PI * u), "#b18173", .004);
 
     function scalp(angle, t, offset = 0) {
-      const front = Math.max(0, Math.cos(angle));
-      const fringe = .028 * Math.sin(angle * 8 + .35) + .014 * Math.cos(angle * 17);
-      const edgeY = 1.933 + front ** 1.25 * (.144 + fringe);
-      const pole = Math.acos((edgeY - 2.027) / .315);
+      const facing = Math.cos(angle);
+      const front = Math.max(0, facing);
+      const earLift = .039 * Math.exp(-((facing / .25) ** 2));
+      const fringe = .016 * Math.sin(angle * 4.3 + .8) + .008 * Math.sin(angle * 12);
+      const edgeY = 1.921 + earLift + front ** .70 * (.179 + fringe);
+      const pole = Math.acos((edgeY - 2.036) / .318);
       const pitch = t * pole;
+      const volume = (.009 * Math.sin(3 * angle + .9) + .006 * Math.cos(7 * angle)) * Math.sin(pitch) ** 2;
       return [
-        (.310 + offset - .011 * t * (1 - front)) * Math.sin(pitch) * Math.sin(angle) - .012 * (1 - t),
-        2.027 + (.315 + offset) * Math.cos(pitch),
-        .002 + (.299 + offset) * Math.sin(pitch) * Math.cos(angle),
+        (.300 + volume + offset - .011 * t * (1 - front)) * Math.sin(pitch) * Math.sin(angle) - .016 * (1 - t),
+        2.036 + (.318 + offset + volume * .6) * Math.cos(pitch),
+        -.006 + (.288 + volume + offset) * Math.sin(pitch) * facing,
       ];
     }
-    surface(64, 30, (u, v) => scalp(u * Math.PI * 2, v), hair, {flip:true});
+    surface(72, 34, (u, v) => scalp(u * Math.PI * 2, v), hair, {flip:true});
 
-    // Narrow strands form the forward fringe and follow the curvature of the crown.
-    for (let strand = 0; strand < 56; strand++) {
-      const angle = strand / 56 * 2 * Math.PI;
-      const bright = ["#2e2f2c", "#222322", "#333431", "#292b28"][strand % 4];
-      const front = Math.max(0, Math.cos(angle));
-      const drift = (.11 + .26 * front) * Math.sin(angle * 1.6 - .35);
-      surface(4, 17, (side, t) => {
-        const width = (.027 + .011 * Math.cos(strand * 1.9)) * Math.sin(t * Math.PI) ** .33;
-        const end = (.98 + .075 * front + .021 * Math.sin(strand * 1.6));
-        const sweep = angle + drift * (1 - t) ** 1.3 + width * (side * 2 - 1);
-        const lift = .004 + .010 * Math.sin(side * Math.PI) * Math.sin(t * Math.PI);
-        const onScalp = scalp(sweep, .14 + (end - .14) * t, lift);
-        onScalp[0] += .022 * Math.sin(t * Math.PI) * front;
-        return onScalp;
-      }, bright, {flip:true});
+    function lock(angle, root, tip, sweep, width, material, lift) {
+      surface(8, 24, (u, t) => {
+        const thickness = Math.sin(Math.PI * (.06 + .93 * t)) ** .63;
+        const side = (u * 2 - 1) * width * thickness;
+        const turn = angle + sweep * (1 - t) ** 1.25 + .033 * Math.sin(Math.PI * t) + side;
+        return scalp(turn, root + (tip - root) * t, .002 + lift * Math.sin(Math.PI * u) * thickness);
+      }, material, {flip:true});
+    }
+    // The asymmetric fringe breaks into overlapping locks with varying lengths.
+    const fringe = [
+      [-1.22, .45, .99, .32, .20], [-.99, .37, 1.044, .39, .21],
+      [-.76, .35, 1.055, .43, .22], [-.50, .41, 1.095, .40, .20],
+      [-.27, .33, 1.10, .33, .19], [-.03, .44, 1.077, .18, .16],
+      [.17, .39, 1.068, -.14, .16], [.38, .32, 1.082, -.20, .20],
+      [.61, .38, 1.058, -.24, .21], [.88, .37, 1.045, -.30, .20],
+      [1.12, .43, 1.039, -.29, .20], [1.34, .48, .969, -.31, .18],
+    ];
+    const tones = ["#252525", "#292929", "#222323", "#272829"];
+    fringe.forEach(([angle, root, tip, sweep, width], i) => {
+      lock(angle, root, tip, sweep, width, tones[i % tones.length], .024);
+      for (const side of [-1, 1]) {
+        lock(angle + side * width * .31, root + .12, tip - .045, sweep * .81,
+          width * .21, tones[(i + 1) % tones.length], .020);
+      }
+    });
+    for (let i = 0; i < 17; i++) {
+      const angle = 1.48 + i * .203;
+      lock(angle, .11 + i % 4 * .078, .90 + .083 * Math.sin(i * 2.6),
+        -.39 + .16 * Math.cos(i * .83), .142, tones[(i + 2) % tones.length], .011);
+    }
+  });
+
+  part("eyes", () => {
+    for (const side of [-1, 1]) {
+      const cx = side * .106;
+      const cy = 2.025;
+      const lidSlope = u => side * .0045 * (2 * u - 1);
+      surface(30, 7, (u, v) => {
+        const angle = u * Math.PI * 2;
+        const dx = .054 * Math.cos(angle) * v;
+        const vertical = Math.sin(angle);
+        const x = cx + dx;
+        const y = cy + vertical * (vertical < 0 ? .012 : .017) * v + side * dx * .082;
+        return [x, y, frontAt(x, y) + .003 + .010 * (1 - v * v)];
+      }, "#cbbcaf", {flip:true});
+      const irisX = cx + .004;
+      const irisZ = frontAt(irisX, cy) + .011;
+      oval(irisX, cy + .001, irisZ, .0205, .0145, .0075, "#47352e");
+      oval(irisX, cy + .001, irisZ + .006, .0105, .0103, .0038, "#211c1a");
+      oval(irisX - .005, cy + .007, irisZ + .010, .0026, .0026, .0015, "#eedace", 0, .52);
+      ribbon(cx, cy + .001, .055, .0042, u => .015 * Math.sin(Math.PI * u) + lidSlope(u), "#584038", .004);
+      ribbon(cx, cy - .003, .053, .0028, u => -.010 * Math.sin(Math.PI * u) + lidSlope(u), "#a37464", .003);
     }
   });
 
@@ -183,14 +223,10 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
     oval(0, .92, 0, .076, .15, .076, rib);
   });
   for (const sign of [-1, 1]) {
-    part(sign < 0 ? "leftHand" : "rightHand", () => {
+    const hand = sign < 0 ? "leftHand" : "rightHand";
+    part(hand, () => {
       oval(0, .066, 0, .049, .075, .031, skin);
       oval(-sign * .042, .077, .012, .019, .041, .018, skin, sign * -.36);
-      for (let finger = 0; finger < 4; finger++) {
-        const length = [.049, .060, .055, .043][finger];
-        const x = sign * ((finger - 1.5) * .021);
-        oval(x, .121 + length * .31, .005, .012, length, .019, skin, -.13 + finger * .085);
-      }
       if (sign > 0) {
         for (let bead = 0; bead < 11; bead++) {
           const angle = bead / 11 * Math.PI * 2;
@@ -199,5 +235,12 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
         }
       }
     });
+    for (let finger = 0; finger < 4; finger++) {
+      const length = [.057, .065, .061, .047][finger];
+      part(hand + finger, () => {
+        oval(0, length * .47, .004, .0112, length * .79, .017, skin);
+        oval(0, length, .009, .0094, length * .19, .013, skin);
+      });
+    }
   }
 };

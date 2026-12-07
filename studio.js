@@ -76,7 +76,7 @@ function geometry() {
       }
     }
   }
-  function surface(columns, rows, sample, hex, {flip = false} = {}) {
+  function surface(columns, rows, sample, hex, {flip = false, tint} = {}) {
     const color = material(hex);
     const step = .001;
     const points = [];
@@ -87,7 +87,8 @@ function geometry() {
         const du = subtract(sample(Math.min(1, u + step), v), sample(Math.max(0, u - step), v));
         const dv = subtract(sample(u, Math.min(1, v + step)), sample(u, Math.max(0, v - step)));
         const normal = unit(flip ? cross(dv, du) : cross(du, dv));
-        points.push([sample(u, v), normal]);
+        const point = sample(u, v);
+        points.push([point, normal, tint ? tint(point, color) : color]);
       }
     }
     for (let row = 0; row < rows; row++) {
@@ -95,8 +96,8 @@ function geometry() {
         const a = row * (columns + 1) + col;
         const b = a + columns + 1;
         for (const index of [a, b, b + 1, a, b + 1, a + 1]) {
-          const [position, normal] = points[index];
-          vertex(position, normal, color, 0);
+          const [position, normal, tone] = points[index];
+          vertex(position, normal, tone, 0);
         }
       }
     }
