@@ -11,6 +11,9 @@ function interval(time, start, end, enter, exit = enter) {
 }
 
 const studioCycle = 22;
+const portraitMaterials = {
+  head: 1, lips: 1, scalp: 2, hair: 3, eyes: 4, irisLeft: 4, irisRight: 4,
+};
 const typingRhythm = [
   [[.09, 1], [.37, 2], [.56, 1], [.91, 3], [1.32, 0], [1.51, 2], [1.89, 1], [2.26, 2]],
   [[.21, 2], [.48, 1], [.73, 2], [1.07, 0], [1.20, 1], [1.67, 3], [2.02, 2], [2.18, 1]],
@@ -88,13 +91,15 @@ window.createPortfolioStudio = function createStudio(canvas) {
   const { data, parts } = geometry();
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  for (const [name, size, offset] of [["position", 3, 0], ["normal", 3, 3], ["color", 3, 6], ["glow", 1, 9]]) {
+  const attributes = [["position", 3, 0], ["normal", 3, 3], ["color", 3, 6], ["glow", 1, 9], ["detailUv", 2, 10]];
+  for (const [name, size, offset] of attributes) {
     const attribute = gl.getAttribLocation(program, name);
     gl.enableVertexAttribArray(attribute);
     gl.vertexAttribPointer(attribute, size, gl.FLOAT, false, vertexSize * 4, offset * 4);
   }
   const uniforms = Object.fromEntries(
-    ["right", "up", "forward", "viewportScale", "cameraCenter", "model", "normalModel", "gain"]
+    ["right", "up", "forward", "viewportScale", "cameraCenter", "model", "normalModel",
+      "gain", "portraitMaterial", "portraitDetail", "expression"]
       .map(name => [name, gl.getUniformLocation(program, name)]),
   );
   gl.enable(gl.DEPTH_TEST);
@@ -124,11 +129,13 @@ window.createPortfolioStudio = function createStudio(canvas) {
   let frame = 0;
   let lastFrame;
 
-  function drawPart(name, transform = identity, gain = 1) {
+  function drawPart(name, transform = identity, gain = 1, expression = 0) {
     const [x, y, z] = transform.axes;
     gl.uniformMatrix4fv(uniforms.model, false, [...x, 0, ...y, 0, ...z, 0, ...transform.at, 1]);
     gl.uniformMatrix3fv(uniforms.normalModel, false, transform.axes.flatMap(axis => times(axis, 1 / dot(axis, axis))));
     gl.uniform1f(uniforms.gain, gain);
+    gl.uniform1f(uniforms.portraitMaterial, portraitMaterials[name] ?? 0);
+    gl.uniform1f(uniforms.expression, expression);
     gl.drawArrays(gl.TRIANGLES, ...parts[name]);
   }
 
@@ -146,18 +153,36 @@ window.createPortfolioStudio = function createStudio(canvas) {
     const turnAhead = .47 * Math.max(0, anticipateDesk - work);
     const head = rotation(mix(.16 + lookX * .28 + .028 * Math.sin(elapsed * .82), deskGlance, work) + turnAhead,
       mix(-lookY * .145 + greetNod * .10, .145, gazeAtDesk) - .05 * work);
+    const tiltHead = -.036 * wave + .018 * lookX;
+    const [headX, headY] = head.axes;
+    head.axes[0] = add(times(headX, Math.cos(tiltHead)), times(headY, Math.sin(tiltHead)));
+    head.axes[1] = add(times(headY, Math.cos(tiltHead)), times(headX, -Math.sin(tiltHead)));
     head.axes[0] = times(head.axes[0], .99);
     head.axes[1] = times(head.axes[1], 1.035);
     const worldHead = combine(torso, pivoted(head, headPivot));
     drawPart("chair", root);
     drawPart("legs", root);
     drawPart("torso", torso);
-    drawPart("head", worldHead);
+    const smile = .63 * interval(clock, 2.71, 6.43, .9, 1.0);
+    drawPart("head", worldHead, 1, smile);
+    drawPart("lips", worldHead, 1, smile);
+    drawPart("scalp", worldHead);
+    drawPart("hair", worldHead);
     const blink = [.95, 4.73, 7.95, 11.46, 14.7, 18.22, 21.2]
       .reduce((amount, at) => amount + interval(clock, at - .085, at + .13, .075, .12), 0);
     const lids = rotation();
     lids.axes[1] = [0, 1 - blink * .91, 0];
-    drawPart("eyes", combine(worldHead, pivoted(lids, [0, 2.025, 0])));
+    const eyePose = combine(worldHead, pivoted(lids, [0, 2.025, 0]));
+    drawPart("eyes", eyePose);
+
+    // The pupils lead the head on a glance and settle as the visitor comes into focus.
+    const lookAside = interval(clock, 1.2, 2.8, .22, .62) * .0028 - interval(clock, 6.1, 8.5, .28, .55) * .0032;
+    const eyeX = clamp(towardVisitor * .008 + lookX * .007 * attention + lookAside, -.008, .008);
+    const eyeY = clamp(lookY * .005 * attention - .0043 * gazeAtDesk, -.006, .0045);
+    for (const side of [-1, 1]) {
+      const gaze = rotation(0, 0, [eyeX - side * .0013 * gazeAtDesk, eyeY, -side * eyeX * .25 - blink * .011]);
+      drawPart(side < 0 ? "irisLeft" : "irisRight", combine(eyePose, gaze));
+    }
 
     for (const side of [-1, 1]) {
       const shoulder = [side * .292, 1.445 + (side > 0 ? .031 * wave : 0), .008];
@@ -209,8 +234,8 @@ window.createPortfolioStudio = function createStudio(canvas) {
     const forward = [Math.sin(cameraYaw) * Math.cos(cameraPitch), Math.sin(cameraPitch), Math.cos(cameraYaw) * Math.cos(cameraPitch)];
     const right = unit(cross([0, 1, 0], forward));
     const up = cross(forward, right);
-    const zoom = Math.min(width, height) * mix(.26, 1.22, framing);
-    const center = between([0, 1.58, 0], [-.13, 1.94, .08], framing);
+    const zoom = Math.min(width, height) * mix(.26, 1.30, framing);
+    const center = between([0, 1.58, 0], [-.16, 1.95, .08], framing);
     const work = interval(clock, 7.99, 18.75, 2.13, 2.03);
     const typing = interval(clock, 9.98, 16.58, .48, .48);
     const wave = interval(clock, 2.42, 6.65, .96, 1.06);
@@ -222,6 +247,7 @@ window.createPortfolioStudio = function createStudio(canvas) {
     gl.uniform3fv(uniforms.forward, forward);
     gl.uniform3fv(uniforms.cameraCenter, center);
     gl.uniform2f(uniforms.viewportScale, zoom / width, zoom / height);
+    gl.uniform1f(uniforms.portraitDetail, framing);
     drawPart("room");
     drawPart("lamp", identity, .91 + .09 * Math.cos(elapsed * 1.25));
     if (typing > .12) drawPart("typingFeedback", identity, .65 + Math.max(...presses.flat()) * .35);

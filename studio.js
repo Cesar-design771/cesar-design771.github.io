@@ -18,7 +18,7 @@ function unit(vector) {
   return length > 1e-8 ? times(vector, 1 / length) : [0, 1, 0];
 }
 
-const vertexSize = 10;
+const vertexSize = 12;
 
 function geometry() {
   const data = [];
@@ -31,8 +31,8 @@ function geometry() {
   function material(hex) {
     return [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
   }
-  function vertex(point, normal, color, glow) {
-    data.push(...point, ...normal, ...color, glow);
+  function vertex(point, normal, color, glow, u = 0, v = 0) {
+    data.push(...point, ...normal, ...color, glow, u, v);
   }
   function box(x, y, z, width, height, depth, hex, glow = 0) {
     const color = material(hex);
@@ -88,7 +88,7 @@ function geometry() {
         const dv = subtract(sample(u, Math.min(1, v + step)), sample(u, Math.max(0, v - step)));
         const normal = unit(flip ? cross(dv, du) : cross(du, dv));
         const point = sample(u, v);
-        points.push([point, normal, tint ? tint(point, color) : color]);
+        points.push([point, normal, tint ? tint(point, color, u, v) : color, u, v]);
       }
     }
     for (let row = 0; row < rows; row++) {
@@ -96,8 +96,8 @@ function geometry() {
         const a = row * (columns + 1) + col;
         const b = a + columns + 1;
         for (const index of [a, b, b + 1, a, b + 1, a + 1]) {
-          const [position, normal, tone] = points[index];
-          vertex(position, normal, tone, 0);
+          const [position, normal, tone, u, v] = points[index];
+          vertex(position, normal, tone, 0, u, v);
         }
       }
     }
@@ -221,17 +221,28 @@ attribute vec3 position;
 attribute vec3 normal;
 attribute vec3 color;
 attribute float glow;
+attribute vec2 detailUv;
 uniform vec3 right;
 uniform vec3 up;
-uniform vec3 forward;
+uniform mediump vec3 forward;
 uniform vec3 cameraCenter;
 uniform vec2 viewportScale;
 uniform mat4 model;
 uniform mat3 normalModel;
 uniform float gain;
+uniform float expression;
 varying vec3 litColor;
+varying mediump vec3 portraitColor;
+varying mediump vec3 portraitNormal;
+varying mediump vec3 localPoint;
+varying mediump vec2 strandUv;
+varying mediump float highlight;
 void main() {
-  vec3 center = (model * vec4(position, 1.0)).xyz - cameraCenter;
+  vec3 local = position;
+  float mouth = (1.0 - smoothstep(0.012, 0.045, abs(local.y - 1.837))) * smoothstep(0.15, 0.22, local.z);
+  float corner = smoothstep(0.019, 0.066, abs(local.x - 0.004));
+  local.y += expression * 0.007 * mouth * corner;
+  vec3 center = (model * vec4(local, 1.0)).xyz - cameraCenter;
   vec3 direction = normalize(normalModel * normal);
   gl_Position = vec4(dot(center, right) * viewportScale.x, dot(center, up) * viewportScale.y,
     -dot(center, forward) * 0.1, 1.0);
@@ -239,12 +250,82 @@ void main() {
   float fill = max(0.0, dot(direction, normalize(vec3(-0.88, 0.18, 0.42))));
   vec3 shaded = color * (0.53 + 0.51 * light + 0.20 * fill);
   litColor = mix(shaded, color, glow) * gain;
+  portraitColor = color;
+  portraitNormal = direction;
+  localPoint = position;
+  strandUv = detailUv;
+  highlight = glow;
 }`;
 
 const fragmentSource = `
 precision mediump float;
 varying vec3 litColor;
-void main() { gl_FragColor = vec4(litColor, 1.0); }
+varying vec3 portraitColor;
+varying vec3 portraitNormal;
+varying vec3 localPoint;
+varying vec2 strandUv;
+varying float highlight;
+uniform mediump vec3 forward;
+uniform float portraitMaterial;
+uniform float portraitDetail;
+
+float hashGrain(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 19.19);
+  return fract((p.x + p.y) * p.z);
+}
+
+float skinGrain(vec3 p) {
+  vec3 cell = floor(p);
+  vec3 f = fract(p);
+  vec3 w = f * f * (3.0 - 2.0 * f);
+  float nearBottom = mix(hashGrain(cell), hashGrain(cell + vec3(1, 0, 0)), w.x);
+  float nearTop = mix(hashGrain(cell + vec3(0, 1, 0)), hashGrain(cell + vec3(1, 1, 0)), w.x);
+  float farBottom = mix(hashGrain(cell + vec3(0, 0, 1)), hashGrain(cell + vec3(1, 0, 1)), w.x);
+  float farTop = mix(hashGrain(cell + vec3(0, 1, 1)), hashGrain(cell + vec3(1, 1, 1)), w.x);
+  return mix(mix(nearBottom, nearTop, w.y), mix(farBottom, farTop, w.y), w.z);
+}
+
+void main() {
+  if (portraitMaterial < 0.5) {
+    gl_FragColor = vec4(litColor, 1.0);
+    return;
+  }
+  vec3 n = normalize(portraitNormal);
+  vec3 key = normalize(vec3(-0.25, 0.80, 0.58));
+  vec3 fill = normalize(vec3(0.65, 0.10, 0.76));
+  vec3 halfway = normalize(key + forward);
+  float keyLight = smoothstep(-0.36, 1.0, dot(n, key));
+  float fillLight = max(0.0, dot(n, fill));
+  float softSpecular = max(0.0, dot(n, halfway));
+  float facing = max(0.0, dot(n, forward));
+  vec3 appearance;
+
+  if (portraitMaterial < 1.5) {
+    vec3 grainPoint = (localPoint - vec3(0.0, 1.91, 0.0)) * 131.0;
+    float grain = skinGrain(grainPoint) - 0.5;
+    float light = 0.62 + 0.39 * keyLight + 0.10 * fillLight;
+    float sheen = pow(softSpecular, 24.0) * 0.026;
+    appearance = portraitColor * (light + 0.020 * grain * portraitDetail)
+      + vec3(1.0, 0.83, 0.73) * sheen;
+  } else if (portraitMaterial < 3.5) {
+    float density = portraitMaterial < 2.5 ? 66.0 : 7.0;
+    float phase = strandUv.x * density * 6.283
+      + 0.56 * sin(strandUv.y * 5.2 + strandUv.x * 12.0);
+    float filament = smoothstep(0.10, 0.93, cos(phase));
+    float lowlight = cos(phase * 0.5 - strandUv.y * 2.4);
+    float ribbon = 0.65 + 0.35 * cos(strandUv.y * 6.4 - 1.68);
+    float sheen = pow(softSpecular, 10.0) * (0.050 + filament * 0.027 * portraitDetail) * ribbon;
+    float rim = (1.0 - facing) * keyLight * 0.014;
+    appearance = portraitColor * (0.60 + 0.59 * keyLight + 0.12 * fillLight
+      + portraitDetail * (0.17 * filament + 0.07 * lowlight))
+      + vec3(0.87, 0.92, 1.0) * (sheen + rim);
+  } else {
+    appearance = portraitColor * (0.63 + 0.40 * keyLight + 0.10 * fillLight);
+    appearance = mix(appearance, portraitColor, highlight);
+  }
+  gl_FragColor = vec4(appearance, 1.0);
+}
 `;
 
 function compile(gl, kind, source) {

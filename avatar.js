@@ -140,34 +140,60 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
       oval(side * .027, 1.924, frontAt(side * .027, 1.924) + .001, .0088, .0037, .004, "#875b4e", side * .12);
     }
 
-    ribbon(.003, 1.840, .062, .0055, u => .002 + .004 * Math.cos(3 * Math.PI * (u - .5)), "#9d6e62", .005);
-    ribbon(.003, 1.837, .064, .0018, u => .0045 * Math.sin(Math.PI * u) - .0015 * Math.sin(2 * Math.PI * u), "#755249", .008);
-    ribbon(.003, 1.829, .053, .0055, u => -.0035 * Math.sin(Math.PI * u), "#b18173", .004);
+  });
 
-    function scalp(angle, t, offset = 0) {
-      const facing = Math.cos(angle);
-      const front = Math.max(0, facing);
-      const earLift = .039 * Math.exp(-((facing / .25) ** 2));
-      const fringe = .011 * Math.sin(angle * 3.8 + .35) + .005 * Math.sin(angle * 11);
-      const sideFall = .030 * Math.sin(angle + .08);
-      const edgeY = 1.923 + earLift + front ** .70 * (.192 + fringe - sideFall);
-      const pole = Math.acos((edgeY - 2.040) / .312);
-      const pitch = t * pole;
-      const volume = (.009 * Math.sin(3 * angle + .9) + .006 * Math.cos(7 * angle)) * Math.sin(pitch) ** 2;
-      return [
-        (.292 + volume + offset - .014 * t * (1 - front)) * Math.sin(pitch) * Math.sin(angle) - .022 * (1 - t),
-        2.040 + (.312 + offset + volume * .6) * Math.cos(pitch),
-        -.006 + (.290 + volume + offset) * Math.sin(pitch) * facing,
-      ];
+  part("lips", () => {
+    const seam = u => 1.8365 + .0021 * (u - .5) + .0022 * Math.sin(Math.PI * u)
+      - .0015 * Math.sin(4 * Math.PI * u);
+    for (const upper of [true, false]) {
+      surface(34, 8, (u, v) => {
+        const x = .004 + .063 * (2 * u - 1);
+        const taper = Math.sin(Math.PI * u) ** .68;
+        const bow = upper ? .0081 + .0029 * Math.sin(2 * Math.PI * u) ** 2 : .0106;
+        const y = seam(u) + (upper ? 1 : -1) * bow * taper * v;
+        const ridge = taper * (.0042 + .0048 * Math.sin(Math.PI * v)) * (1 - .63 * v);
+        return [x, y, frontAt(x, y) + ridge];
+      }, skin, {
+        flip: !upper,
+        tint(_point, base, u, v) {
+          const color = upper ? [.61, .395, .348] : [.67, .443, .386];
+          const weight = Math.sin(Math.PI * u) ** .52 * (1 - v) ** .75 * (upper ? .70 : .58);
+          return base.map((value, i) => value + (color[i] - value) * weight);
+        },
+      });
     }
-    surface(72, 34, (u, v) => scalp(u * Math.PI * 2, v), hair, {flip:true});
+    ribbon(.004, 1.8365, .062, .00140, u => seam(u) - 1.8365, "#76564d", .0052);
+  });
 
+  function scalp(angle, t, offset = 0) {
+    const facing = Math.cos(angle);
+    const front = Math.max(0, facing);
+    const earLift = .039 * Math.exp(-((facing / .25) ** 2));
+    const fringe = .011 * Math.sin(angle * 3.8 + .35) + .005 * Math.sin(angle * 11);
+    const sideFall = .030 * Math.sin(angle + .08);
+    const edgeY = 1.923 + earLift + front ** .70 * (.192 + fringe - sideFall);
+    const pole = Math.acos((edgeY - 2.040) / .312);
+    const pitch = t * pole;
+    const volume = (.009 * Math.sin(3 * angle + .9) + .006 * Math.cos(7 * angle)) * Math.sin(pitch) ** 2;
+    return [
+      (.292 + volume + offset - .014 * t * (1 - front)) * Math.sin(pitch) * Math.sin(angle) - .022 * (1 - t),
+      2.040 + (.312 + offset + volume * .6) * Math.cos(pitch),
+      -.006 + (.290 + volume + offset) * Math.sin(pitch) * facing,
+    ];
+  }
+
+  part("scalp", () => {
+    surface(72, 36, (u, v) => scalp(2 * Math.PI * u - .27 * (1 - v), v), hair, {flip:true});
+  });
+
+  part("hair", () => {
     function lock(angle, root, tip, sweep, width, material, lift) {
-      surface(8, 24, (u, t) => {
+      surface(9, 25, (u, t) => {
         const thickness = Math.sin(Math.PI * (.06 + .93 * t)) ** .63;
         const side = (u * 2 - 1) * width * thickness;
         const turn = angle + sweep * (1 - t) ** 1.25 + .033 * Math.sin(Math.PI * t) + side;
-        return scalp(turn, root + (tip - root) * t, .002 + lift * Math.sin(Math.PI * u) * thickness);
+        const fibers = .0013 * Math.sin(u * 7 * Math.PI + .88 * Math.sin(t * 5 + angle)) * thickness;
+        return scalp(turn, root + (tip - root) * t, .002 + (lift * Math.sin(Math.PI * u) * thickness) + fibers);
       }, material, {flip:true});
     }
     // The front locks sweep in one direction, with shorter ends near the raised brow.
@@ -181,10 +207,10 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
     ];
     const tones = ["#252525", "#292929", "#222323", "#272829"];
     fringe.forEach(([angle, root, tip, sweep, width], i) => {
-      lock(angle, root, tip, sweep, width, tones[i % tones.length], .021);
+      lock(angle, root, tip, sweep, width, tones[i % tones.length], .017);
       for (const side of [-1, 1]) {
         lock(angle + side * width * .31, root + .12, tip - .045, sweep * .81,
-          width * .21, tones[(i + 1) % tones.length], .020);
+          width * .21, tones[(i + 1) % tones.length], .015);
       }
     });
     for (let i = 0; i < 17; i++) {
@@ -194,28 +220,71 @@ window.buildPortfolioAvatar = function buildAvatar(mesh) {
     }
   });
 
+  const eyeCenter = side => [side * .107, 2.025 + side * .0014];
+
+  function eyeDepth(x, y, cx, cy) {
+    const h = y < cy ? .0138 : .0205;
+    const shape = ((x - cx) / .056) ** 2 + ((y - cy) / h) ** 2;
+    return frontAt(x, y) + .0024 + .0112 * Math.max(0, 1 - shape);
+  }
+
   part("eyes", () => {
     for (const side of [-1, 1]) {
-      const cx = side * .107;
-      const cy = 2.025;
-      const lidSlope = u => side * .00125 * (2 * u - 1);
-      surface(30, 7, (u, v) => {
+      const [cx, cy] = eyeCenter(side);
+      const lidSlope = u => side * .0014 * (2 * u - 1);
+      const upperLid = u => .0198 * Math.sin(Math.PI * u) ** .76 + lidSlope(u);
+      const lowerLid = u => -.0134 * Math.sin(Math.PI * u) ** .78 + lidSlope(u);
+      surface(36, 10, (u, v) => {
         const angle = u * Math.PI * 2;
         const dx = .056 * Math.cos(angle) * v;
         const vertical = Math.sin(angle);
         const x = cx + dx;
-        const y = cy + vertical * (vertical < 0 ? .0145 : .022) * v + side * dx * .023;
-        return [x, y, frontAt(x, y) + .002 + .011 * (1 - v * v)];
-      }, "#d7cabe", {flip:true});
-      const irisX = cx + .0015;
-      const irisZ = frontAt(irisX, cy) + .011;
-      oval(irisX, cy + .003, irisZ, .0205, .0174, .0075, "#4c392f");
-      oval(irisX, cy + .003, irisZ + .006, .0108, .0116, .0035, "#241d1a");
-      oval(irisX - .005, cy + .009, irisZ + .010, .0029, .0029, .0015, "#eee0d5", 0, .55);
-      ribbon(cx, cy + .001, .056, .0034, u => .021 * Math.sin(Math.PI * u) ** .68 + lidSlope(u), "#5b4339", .004);
-      ribbon(cx, cy - .002, .055, .0031, u => -.013 * Math.sin(Math.PI * u) ** .72 + lidSlope(u), "#a77969", .003);
+        const y = cy + vertical * (vertical < 0 ? .0138 : .0205) * v + side * dx * .023;
+        return [x, y, eyeDepth(x, y, cx, cy)];
+      }, "#cdbeb1", {
+        flip:true,
+        tint(_point, base, u, v) {
+          const shadow = v ** 2 * (.035 + .075 * Math.max(0, Math.sin(u * Math.PI * 2)));
+          return [base[0] - shadow * .68, base[1] - shadow, base[2] - shadow * 1.05];
+        },
+      });
+      ribbon(cx, cy + .006, .053, .0022, upperLid, "#a47b6d", .0028);
+      ribbon(cx, cy + .0007, .056, .0028, upperLid, "#614a40", .0048);
+      ribbon(cx, cy - .001, .055, .0026, lowerLid, "#a77a6c", .0035);
+      const innerX = cx - side * .0495;
+      oval(innerX, cy - .001, eyeDepth(innerX, cy, cx, cy), .0056, .0035, .0021, "#b38678");
     }
   });
+
+  for (const side of [-1, 1]) {
+    part(side < 0 ? "irisLeft" : "irisRight", () => {
+      const [cx, cy] = eyeCenter(side);
+      const irisY = cy + .0035;
+      surface(48, 13, (u, v) => {
+        const angle = u * 2 * Math.PI;
+        const x = cx + .0209 * v * Math.cos(angle);
+        const y = irisY + .0171 * v * Math.sin(angle);
+        return [x, y, eyeDepth(x, y, cx, cy) + .0036 + .0021 * (1 - v * v)];
+      }, "#4b362b", {
+        flip:true,
+        tint(_point, base, u, v) {
+          const radii = Math.sin(u * 79 * Math.PI * 2 + v * 3.4) * .55
+            + Math.sin(u * 47 * Math.PI * 2 - v * 5.1) * .45;
+          const pupil = Math.max(0, Math.min(1, (v - .43) / .11));
+          const rim = Math.max(0, (v - .81) / .19);
+          const iris = .94 + .24 * radii + .13 * Math.sin(v * Math.PI);
+          return base.map((value, i) => [.107, .087, .083][i] * (1 - pupil)
+            + value * iris * pupil * (1 - rim * .39));
+        },
+      });
+      const glintX = cx - .0054;
+      const glintY = cy + .0098;
+      oval(glintX, glintY, eyeDepth(glintX, glintY, cx, cy) + .0063,
+        .0028, .0025, .0013, "#eae0d4", 0, .62);
+      oval(cx + .0051, cy + .0002, eyeDepth(cx + .0051, cy + .0002, cx, cy) + .0060,
+        .0011, .0013, .0008, "#af9990", 0, .42);
+    });
+  }
 
   part("sleeve", () => {
     oval(0, .46, 0, .101, .61, .095, fabric);
